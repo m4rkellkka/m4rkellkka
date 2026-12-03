@@ -17,7 +17,7 @@
 <text x="1018" y="378" class="pf-serif-it" font-size="17" fill="#5a534b" text-anchor="middle" transform="rotate(3 1018.0 226.0)">Стамбул, 2026</text>
 <path d="M64 498H1136" stroke="rgba(255,255,255,0.09)"/>
 <text x="64" y="540" class="pf-body" font-size="15" fill="#989189">Открыт к full-stack и AI-ролям</text>
-<circle cx="777.02" cy="535" r="4" fill="#e67248" class="ping"/>
-<circle cx="777.02" cy="535" r="4" fill="#e67248"/>
-<text x="1136" y="540" class="pf-body" font-size="15" text-anchor="end"><tspan fill="#989189">последний пуш → </tspan><tspan fill="#efebe4">приватный проект</tspan><tspan fill="#989189"> · 02.12.2026</tspan></text>
+<circle cx="777.28" cy="535" r="4" fill="#e67248" class="ping"/>
+<circle cx="777.28" cy="535" r="4" fill="#e67248"/>
+<text x="1136" y="540" class="pf-body" font-size="15" text-anchor="end"><tspan fill="#989189">последний пуш → </tspan><tspan fill="#efebe4">приватный проект</tspan><tspan fill="#989189"> · 03.12.2026</tspan></text>
 </svg>
