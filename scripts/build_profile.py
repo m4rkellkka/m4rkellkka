@@ -27,8 +27,6 @@ FONTS = ROOT / "scripts" / "profile" / "fonts"
 OUT = ROOT / "assets" / "profile"
 LIVE = OUT / "live.json"
 CONTRIB = OUT / "contributions.json"
-# Read by the snake job in .github/workflows/profile.yml, so the snake is painted with the graph's colours.
-SNAKE = OUT / "snake.json"
 USER = "m4rkellkka"
 LANGS = ("en", "ru")
 
@@ -539,8 +537,7 @@ def footer(lang):
     return svg
 
 
-# Contribution cells by level, flat on the card background. The snake (Platane/snk) gets the same list
-# through snake.json, and both use GitHub's own levels, so a cell has one colour in both pictures.
+# Contribution cells by level (GitHub's own levels), flat on the card background. Shared by the graph and the snake.
 LEVEL_FILLS = [over("#ffffff", 0.06, C["bg"])] + [over(C["accent"], a, C["bg"]) for a in (0.3, 0.55, 0.8, 1)]
 GITHUB_LEVELS = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
 
@@ -564,6 +561,8 @@ GRAPH_TEXT = {
         "city": "A year of commits, as a skyline over the Bosphorus",
         "city_note": "each building is a week · lit windows are contributions",
         "busiest_week": "busiest week",
+        "snake_eating": "a snake is eating my year of commits",
+        "snake_done": [("{total}", "ink"), (" contributions eaten. Back for more tomorrow.", "soft")],
     },
     "ru": {
         "total": "контрибуций за последний год",
@@ -575,6 +574,8 @@ GRAPH_TEXT = {
         "city": "Год коммитов — силуэт города над Босфором",
         "city_note": "каждое здание — неделя · горящие окна — контрибуции",
         "busiest_week": "самая плотная неделя",
+        "snake_eating": "змейка ест мой год коммитов",
+        "snake_done": [("Съедено ", "soft"), ("{total}", "ink"), (" контрибуций. Завтра ещё.", "soft")],
     },
 }
 
@@ -599,18 +600,21 @@ def grouped(n, lang):
     return f"{n:,}".replace(",", " " if lang == "ru" else ",")
 
 
+def calendar_layout(days):
+    """Cell index per day (GitHub weeks start on Sunday, so the first week is padded), week count, and the grid's left x."""
+    offset = (date.fromisoformat(days[0][0]).weekday() + 1) % 7
+    cells = [offset + i for i in range(len(days))]
+    weeks = cells[-1] // 7 + 1
+    return cells, weeks, (1200 - weeks * 20) // 2 + 2
+
+
 def contribution_graph(lang, contrib):
     """The contribution calendar inked in week by week, with a hand-written note on the busiest day."""
     t = GRAPH_TEXT[lang]
     days = contrib["days"]
     stats = contribution_stats(days)
-    # GitHub weeks start on Sunday; pad the first week so rows are weekdays.
-    first = date.fromisoformat(days[0][0])
-    offset = (first.weekday() + 1) % 7
-    cells = [(offset + i) for i in range(len(days))]
-    weeks = (cells[-1] // 7) + 1
+    cells, weeks, x0 = calendar_layout(days)
     step, size = 20, 16
-    x0 = (1200 - weeks * step) // 2 + 2
     y0 = 214
     levels = contribution_levels(contrib)
 
@@ -676,6 +680,186 @@ def contribution_graph(lang, contrib):
         el("path", d=f"M{num(bx - 4)} {num(by - 11)}L{num(bx)} {num(by - 5)}L{num(bx + 4)} {num(by - 11)}", fill="none", stroke=C["accent"], stroke_width=1.6, stroke_linecap="round", stroke_linejoin="round", class_="late"),
     )
 
+    return svg
+
+
+def snake(lang, contrib):
+    """The graph's calendar again, eaten by a snake: palest days first, the busiest day last, then a nap."""
+    t = GRAPH_TEXT[lang]
+    days = contrib["days"]
+    levels = contribution_levels(contrib)
+    cells, weeks, x0 = calendar_layout(days)
+    step, size, y0 = 20, 16, 52
+
+    def center(col, row):
+        return x0 + col * step + size / 2, y0 + row * step + size / 2
+
+    # Eat level by level, palest first, so the snake sweeps the year several times. Within a level it goes to the
+    # nearest day, steering around days it may not eat yet and around its own body: it never runs into itself.
+    # The busiest day is kept for the very last bite.
+    span, grows = 4, 3  # body length in cells at the start, and how many it gains by the last bite
+    food = {(c // 7, c % 7): i for i, c in enumerate(cells) if levels[i]}
+    busiest = max(food, key=lambda p: (days[food[p]][1], food[p])) if food else None
+    pos = (-5, 3)  # just off the card's left edge
+    trail, eaten, left = [pos], [], set(food)
+
+    def inside(p):
+        return (0 <= p[0] < weeks and 0 <= p[1] < 7) or (p[1] == 3 and -5 <= p[0] < 0)
+
+    def route(start, may_eat, avoid_body=True):
+        """Shortest walk from start to the nearest day in may_eat, crossing no other uneaten day.
+        A cell under the body is free again once the tail has crawled off it."""
+        now = span + grows * len(eaten) / max(len(food), 1)
+        body = trail[-math.ceil(now) - 2 :]  # one cell of margin for what it gains on the way
+        free_after = {cell: m + 1 for m, cell in enumerate(body)} if avoid_body else {}
+        prev, steps, queue = {start: None}, {start: 0}, [start]
+        for p in queue:
+            if p in may_eat and p != start:
+                walk = []
+                while p != start:
+                    walk.append(p)
+                    p = prev[p]
+                return walk[::-1]
+            for dx, dy in ((1, 0), (0, 1), (0, -1), (-1, 0)):
+                q = (p[0] + dx, p[1] + dy)
+                if q in prev or not inside(q) or (q in left and q not in may_eat):
+                    continue
+                if steps[p] + 1 < free_after.get(q, 0):
+                    continue
+                prev[q], steps[q] = p, steps[p] + 1
+                queue.append(q)
+        return None
+
+    for level in (1, 2, 3, 4):
+        while True:
+            targets = {p for p in left if levels[food[p]] <= level and (p != busiest or left == {busiest})}
+            if not targets:
+                break
+            # Walled in: first it may eat its way out (never through the busiest day), and only as a last resort cross itself.
+            spare = targets | (left - {busiest})
+            walk = route(pos, targets) or route(pos, spare) or route(pos, spare, avoid_body=False) or route(pos, left, avoid_body=False)
+            for pos in walk:
+                trail.append(pos)
+                if pos in left:
+                    left.discard(pos)
+                    eaten.append((len(trail) - 1, food[pos]))
+    if len(trail) < 8:  # a year without commits: crawl in anyway
+        trail += [(-5 + k, 3) for k in range(len(trail), 8)]
+
+    n = len(trail) - 1
+    dt = min(0.1, 26 / n)  # seconds per cell
+    lead, rest = 0.6, 5.5
+    end = lead + n * dt
+    T = end + rest
+
+    def at(k):
+        return lead + k * dt
+
+    def pct(sec):
+        return f"{100 * min(max(sec, 0), T) / T:.3f}".rstrip("0").rstrip(".") + "%"
+
+    def frames(name, keys):
+        """keys: (seconds, css) pairs; equal times keep the last one."""
+        merged = {}
+        for sec, css in sorted(keys, key=lambda k: k[0]):
+            merged[pct(sec)] = css
+        return f"@keyframes {name}{{" + "".join(f"{p}{{{css}}}" for p, css in merged.items()) + "}"
+
+    pts = [center(*p) for p in trail]
+    turns = [k for k in range(1, n) if (trail[k][0] - trail[k - 1][0], trail[k][1] - trail[k - 1][1]) != (trail[k + 1][0] - trail[k][0], trail[k + 1][1] - trail[k][1])]
+    path = "M" + "L".join(f"{num(pts[k][0])} {num(pts[k][1])}" for k in [0, *turns, n])
+
+    # Body: dashes sliding along the path, shorter and lighter ones riding at the front, so it brightens from
+    # the tail to the tip. No head, no face. It grows a little with every day eaten.
+    base = span * step
+    gap = n * step + 2000
+    ease = 0.3
+
+    def length(sec):
+        done = sum(min(max((sec - at(k)) / ease, 0), 1) for k, _ in eaten)
+        return base + grows * step * done / max(len(eaten), 1)
+
+    def travelled(sec):
+        return step * min(max((sec - lead) / dt, 0), n)
+
+    def dash(name, size_at, marks):
+        return frames(name, [(m, f"stroke-dasharray:{num(size_at(m))} {gap};stroke-dashoffset:{num(size_at(m) - travelled(m))}") for m in marks])
+
+    still = {0, lead, end, T}  # a fixed-length dash moves at a constant speed, so four frames are enough
+    marks = still | {at(k) for k, _ in eaten} | {at(k) + ease for k, _ in eaten}
+    layers = [  # (name, length, colour, width)
+        ("tail", length, LEVEL_FILLS[3], 12),
+        ("mid", lambda m: base * 0.6, C["accent"], 12),
+        ("front", lambda m: base * 0.25, over("#f4b884", 0.5, C["accent"]), 12),
+        ("tip", lambda m: 3, "#f4b884", 14),
+    ]
+    nap, gone, back = end + 0.5, T - 1.5, T - 1.1
+    curl = pts[-span - grows - 1 :]  # where the body lies while it sleeps: the z's rise beside it, not over it
+    hx, hy = max(x for x, _ in curl) + 14, min(y for _, y in curl) + 4
+    svg = Svg(1200, 280, t["snake_eating"])
+    backdrop(svg)
+    css = [dash(name, size_at, marks if name == "tail" else still) for name, size_at, _, _ in layers]
+    css += [
+        frames("gone", [(0, "opacity:1"), (gone, "opacity:1"), (back, "opacity:0"), (T, "opacity:0")]),
+        frames("say", [(0, "opacity:1"), (end, "opacity:1"), (end + 0.4, "opacity:0"), (T - 0.6, "opacity:0"), (T, "opacity:1")]),
+        frames("done", [(0, "opacity:0"), (end + 0.4, "opacity:0"), (end + 0.9, "opacity:1"), (gone, "opacity:1"), (back, "opacity:0"), (T, "opacity:0")]),
+        # Asleep: the tip breathes slowly.
+        frames("rest", [(0, "opacity:1"), (nap, "opacity:1"), (nap + 1, "opacity:.45"), (nap + 2, "opacity:1"), (nap + 3, "opacity:.45"), (T, "opacity:1")]),
+        f".a{{animation:{num(round(T, 2))}s linear infinite both}}",
+        "@media (prefers-reduced-motion:reduce){.a{animation:none}.mv{display:none}}",
+    ]
+
+    # Cells: each eaten day goes dark as the tip reaches it and comes back just before the loop restarts.
+    total = sum(c for _, c in days) or 1
+    rects, bar, so_far = "", [(0, "transform:scaleX(0)"), (lead, "transform:scaleX(0)")], 0
+    eaten_at = {i: k for k, i in eaten}
+    for i, c in enumerate(cells):
+        x, y = x0 + (c // 7) * step, y0 + (c % 7) * step
+        fill = LEVEL_FILLS[levels[i]]
+        style = None
+        if i in eaten_at:
+            k = eaten_at[i]
+            css.append(frames(f"e{i}", [(0, f"fill:{fill}"), (at(k), f"fill:{fill}"), (at(k) + 0.08, f"fill:{LEVEL_FILLS[0]}"), (T - 1.2, f"fill:{LEVEL_FILLS[0]}"), (T - 0.3, f"fill:{fill}"), (T, f"fill:{fill}")]))
+            style = f"animation-name:e{i}"
+        rects += el("rect", x=x, y=y, width=size, height=size, rx=4, fill=fill, class_="a" if style else None, style=style)
+    for k, i in eaten:
+        so_far += days[i][1]
+        bar.append((at(k), f"transform:scaleX({so_far / total:.4f})"))
+    bar += [(T - 1.2, "transform:scaleX(1)"), (T - 0.3, "transform:scaleX(0)"), (T, "transform:scaleX(0)")]
+    css.append(frames("bar", bar))
+    svg.add(rects)
+
+    # Progress: a hairline under the grid fills with the contributions eaten so far.
+    gw = weeks * step - (step - size)
+    svg.add(
+        el("rect", x=x0, y=y0 + 152, width=gw, height=3, rx=1.5, fill="#ffffff", fill_opacity=0.06),
+        el("rect", x=x0, y=y0 + 152, width=gw, height=3, rx=1.5, fill=C["accent"], class_="a mv", style="animation-name:bar;transform-box:fill-box;transform-origin:0 50%"),
+    )
+
+    body = "".join(
+        el("path", d=path, fill="none", stroke=color, stroke_width=width, stroke_linecap="round", stroke_linejoin="round", class_="a", style=f"animation-name:{name}")
+        for name, _, color, width in layers
+    )
+    zzz = ""
+    for j, (dx, dy, fs) in enumerate(((0, 0, 13), (11, -12, 16), (24, -26, 20))):
+        start = nap + 0.4 + j * 0.45
+        css.append(frames(f"z{j}", [(0, "opacity:0;transform:translateY(4px)"), (start, "opacity:0;transform:translateY(4px)"), (start + 0.5, "opacity:1;transform:translateY(0)"), (gone, "opacity:1;transform:translateY(-3px)"), (back, "opacity:0;transform:translateY(-3px)"), (T, "opacity:0;transform:translateY(-3px)")]))
+        svg.chars.setdefault(SERIF_IT.family, set()).add("z")
+        zzz += el("text", "z", x=num(hx + dx), y=num(hy + dy), class_=f"{SERIF_IT.family} a", font_size=fs, fill=C["soft"], style=f"animation-name:z{j}")
+    svg.add(el("g", el("g", body, class_="a", style="animation-name:rest") + zzz, class_="a mv", style="animation-name:gone"))
+
+    # The last bite is the busiest day, the one the graph points at: it pops a "+N" above its column.
+    if eaten:
+        k, i = eaten[-1]
+        cx, cy = pts[k]
+        css.append(frames("pop", [(0, "opacity:0;transform:translateY(0)"), (at(k), "opacity:0;transform:translateY(0)"), (at(k) + 0.15, "opacity:1;transform:translateY(-4px)"), (at(k) + 1.0, "opacity:1;transform:translateY(-10px)"), (at(k) + 1.6, "opacity:0;transform:translateY(-16px)"), (T, "opacity:0;transform:translateY(-16px)")]))
+        svg.text(num(cx), y0 - 14, f"+{days[i][1]}", SERIF_IT, 20, C["ink"], text_anchor="middle", class_="a mv", style="animation-name:pop")
+
+    # Under the grid: what is happening while it eats, the tally once it is done.
+    svg.text(x0, y0 + 196, t["snake_eating"], SERIF_IT, 19, C["soft"], class_="a", style="animation-name:say")
+    done = [(text.format(total=grouped(contrib["total"], lang)), C[color], SERIF if color == "ink" else SERIF_IT) for text, color in t["snake_done"]]
+    svg.text(x0, y0 + 196, done, SERIF_IT, 19, class_="a mv", style="animation-name:done")
+    svg.styles.append("".join(css))
     return svg
 
 
@@ -876,12 +1060,12 @@ def main():
     LIVE.write_text(json.dumps(live, ensure_ascii=False, indent=2) + "\n")
     contrib = fetch_contributions()
     CONTRIB.write_text(json.dumps(contrib, separators=(",", ":")) + "\n")
-    SNAKE.write_text(json.dumps({"snake": C["accent"], "dots": LEVEL_FILLS}) + "\n")
     outputs = {}
     for lang in LANGS:
         outputs[f"hero.{lang}.svg"] = hero(lang, live)
         outputs[f"graph.{lang}.svg"] = contribution_graph(lang, contrib)
         outputs[f"city.{lang}.svg"] = skyline(lang, contrib)
+        outputs[f"snake.{lang}.svg"] = snake(lang, contrib)
         for index, project in enumerate(PROJECTS, start=1):
             outputs[f"card-{project['slug']}.{lang}.svg"] = card(project, index, lang)
         outputs[f"footer.{lang}.svg"] = footer(lang)

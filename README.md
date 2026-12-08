@@ -13,13 +13,7 @@
 
 <img src="assets/profile/graph.en.svg" width="100%" alt="Contribution graph for the last year, with the busiest day marked" />
 
-<!-- 91.8% puts the snake's 53 weeks right under the graph's columns (graph grid 1056/1200, snake grid 844/880) -->
-<p align="center">
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/m4rkellkka/m4rkellkka/output/snake-dark.svg" />
-  <img src="https://raw.githubusercontent.com/m4rkellkka/m4rkellkka/output/snake.svg" width="91.8%" alt="A snake eating my contribution graph" />
-</picture>
-</p>
+<img src="assets/profile/snake.en.svg" width="100%" alt="A snake eating my year of commits, palest days first, the busiest day last" />
 
 <img src="assets/profile/footer.en.svg" width="100%" alt="Have a process that eats people's time? Write to me. Next.js, React, TypeScript, Postgres / Supabase, Node.js, LLM APIs, Python." />
 

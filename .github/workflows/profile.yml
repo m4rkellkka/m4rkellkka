@@ -11,7 +11,6 @@ on:
     paths:
       - scripts/build_profile.py
       - scripts/profile/**
-      - assets/profile/snake.json
       - requirements.txt
       - .github/workflows/profile.yml
 
@@ -48,28 +47,3 @@ jobs:
           git commit -m "chore(profile): refresh live data"
           git push
 
-  snake:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: assets/profile/snake.json
-          sparse-checkout-cone-mode: false
-      # The dark snake uses the contribution graph's own cell colours, written by build_profile.py.
-      - id: palette
-        run: |
-          echo "snake=$(jq -r '.snake' assets/profile/snake.json)" >> "$GITHUB_OUTPUT"
-          echo "dots=$(jq -r '.dots | join(",")' assets/profile/snake.json)" >> "$GITHUB_OUTPUT"
-      - uses: Platane/snk/svg-only@v3
-        with:
-          github_user_name: ${{ github.repository_owner }}
-          outputs: |
-            dist/snake.svg?palette=github-light&color_snake=#c4572e&color_dots=#ebedf0,#f5d6c8,#eaa88a,#d9764f,#b8532d
-            dist/snake-dark.svg?palette=github-dark&color_snake=${{ steps.palette.outputs.snake }}&color_dots=${{ steps.palette.outputs.dots }}
-      - uses: crazy-max/ghaction-github-pages@v5
-        with:
-          target_branch: output
-          build_dir: dist
-          jekyll: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
