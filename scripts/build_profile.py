@@ -848,12 +848,29 @@ def snake(lang, contrib):
         zzz += el("text", "z", x=num(hx + dx), y=num(hy + dy), class_=f"{SERIF_IT.family} a", font_size=fs, fill=C["soft"], style=f"animation-name:z{j}")
     svg.add(el("g", el("g", body, class_="a", style="animation-name:rest") + zzz, class_="a mv", style="animation-name:gone"))
 
-    # The last bite is the busiest day, the one the graph points at: it pops a "+N" above its column.
-    if eaten:
-        k, i = eaten[-1]
+    # Every day eaten pops its count out of its cell, bigger for busier days. The last bite, the busiest day,
+    # the one the graph points at, pops the biggest. A count lasts little longer than the gap to the next bite,
+    # so they do not pile up. A few shared animations, each started at its bite by a delay: their period is the
+    # loop's, so they stay in step with it.
+    lives = {"pop0": (0.35, 10), "pop1": (0.6, 14), "pop2": (0.9, 16), "popl": (1.8, 26)}
+    for name, (life, rise) in lives.items():
+        css.append(frames(name, [
+            (0, "opacity:0;transform:translateY(0)"),
+            (0.06, "opacity:1;transform:translateY(-3px)"),
+            (life * 0.6, f"opacity:1;transform:translateY(-{rise * 0.6:g}px)"),
+            (life, f"opacity:0;transform:translateY(-{rise}px)"),
+            (T, f"opacity:0;transform:translateY(-{rise}px)"),
+        ]))
+    css.append(f".n{{fill:{C['ink']};stroke:{C['bg']};stroke-width:3px;paint-order:stroke;text-anchor:middle}}")
+    for j, (k, i) in enumerate(eaten):
         cx, cy = pts[k]
-        css.append(frames("pop", [(0, "opacity:0;transform:translateY(0)"), (at(k), "opacity:0;transform:translateY(0)"), (at(k) + 0.15, "opacity:1;transform:translateY(-4px)"), (at(k) + 1.0, "opacity:1;transform:translateY(-10px)"), (at(k) + 1.6, "opacity:0;transform:translateY(-16px)"), (T, "opacity:0;transform:translateY(-16px)")]))
-        svg.text(num(cx), y0 - 14, f"+{days[i][1]}", SERIF_IT, 20, C["ink"], text_anchor="middle", class_="a mv", style="animation-name:pop")
+        if j == len(eaten) - 1:
+            name, size_px = "popl", 24
+        else:
+            room = at(eaten[j + 1][0]) - at(k) + 0.15
+            name = next(n for n in ("pop2", "pop1", "pop0") if lives[n][0] <= room or n == "pop0")
+            size_px = 12 + 2 * levels[i]
+        svg.text(num(cx), num(cy - 10), f"+{days[i][1]}", SERIF_IT, size_px, class_="a mv n", style=f"animation-name:{name};animation-delay:{at(k):.2f}s")
 
     # Under the grid: what is happening while it eats, the tally once it is done.
     svg.text(x0, y0 + 196, t["snake_eating"], SERIF_IT, 19, C["soft"], class_="a", style="animation-name:say")
