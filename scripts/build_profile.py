@@ -27,6 +27,8 @@ FONTS = ROOT / "scripts" / "profile" / "fonts"
 OUT = ROOT / "assets" / "profile"
 LIVE = OUT / "live.json"
 CONTRIB = OUT / "contributions.json"
+# Read by the snake job in .github/workflows/profile.yml, so the snake is painted with the graph's colours.
+SNAKE = OUT / "snake.json"
 USER = "m4rkellkka"
 LANGS = ("en", "ru")
 
@@ -145,6 +147,12 @@ def oklch(l, c, h):
         return round(x * 255)
 
     return "#" + "".join(f"{encode(x):02x}" for x in rgb)
+
+
+def over(color, alpha, base):
+    """`color` at `alpha` laid flat over `base`, as one solid #rrggbb."""
+    mix = (round(alpha * int(color[i : i + 2], 16) + (1 - alpha) * int(base[i : i + 2], 16)) for i in (1, 3, 5))
+    return "#" + "".join(f"{v:02x}" for v in mix)
 
 
 # Same tokens as the :root blocks in index.html, so the profile and the resume site share one palette.
@@ -531,6 +539,20 @@ def footer(lang):
     return svg
 
 
+# Contribution cells by level, flat on the card background. The snake (Platane/snk) gets the same list
+# through snake.json, and both use GitHub's own levels, so a cell has one colour in both pictures.
+LEVEL_FILLS = [over("#ffffff", 0.06, C["bg"])] + [over(C["accent"], a, C["bg"]) for a in (0.3, 0.55, 0.8, 1)]
+GITHUB_LEVELS = {"NONE": 0, "FIRST_QUARTILE": 1, "SECOND_QUARTILE": 2, "THIRD_QUARTILE": 3, "FOURTH_QUARTILE": 4}
+
+
+def contribution_levels(contrib):
+    """GitHub's level (0–4) per day. Older data without levels: GitHub's rule, quarters of the busiest day."""
+    if len(contrib.get("levels", "")) == len(contrib["days"]):
+        return [int(v) for v in contrib["levels"]]
+    top = max((c for _, c in contrib["days"]), default=0)
+    return [min(4, 1 + int(4 * c / top)) if c else 0 for _, c in contrib["days"]]
+
+
 GRAPH_TEXT = {
     "en": {
         "total": "contributions in the last year",
@@ -590,11 +612,7 @@ def contribution_graph(lang, contrib):
     step, size = 20, 16
     x0 = (1200 - weeks * step) // 2 + 2
     y0 = 214
-    nonzero = sorted(c for _, c in days if c)
-    q = [nonzero[int(len(nonzero) * p)] if nonzero else 1 for p in (0.25, 0.5, 0.75)]
-
-    def level(c):
-        return 0 if not c else 1 + sum(c > v for v in q)
+    levels = contribution_levels(contrib)
 
     svg = Svg(1200, 404, f"{grouped(contrib['total'], lang)} {t['total']}")
     backdrop(svg)
@@ -619,15 +637,12 @@ def contribution_graph(lang, contrib):
         y = 78 + i * 28
         svg.text(1136, y, [(f"{label}  ", C["muted"]), (f"{value} {t['days']}", C["ink"])], BODY, 16, text_anchor="end")
 
-    fills = ["#ffffff", C["accent"], C["accent"], C["accent"], C["accent"]]
-    opacity = [0.06, 0.3, 0.55, 0.8, 1]
     for week in range(weeks):
         rects = ""
         for i, cell in enumerate(cells):
             if cell // 7 != week:
                 continue
-            lv = level(days[i][1])
-            rects += el("rect", x=x0 + week * step, y=y0 + (cell % 7) * step, width=size, height=size, rx=4, fill=fills[lv], fill_opacity=opacity[lv])
+            rects += el("rect", x=x0 + week * step, y=y0 + (cell % 7) * step, width=size, height=size, rx=4, fill=LEVEL_FILLS[levels[i]])
         svg.add(el("g", rects, class_="wk", style=f"animation-delay:{week * 26}ms"))
 
     # Month names under the first column that starts a new month.
@@ -834,7 +849,7 @@ def fetch_contributions():
     """Daily contribution counts for the last year. Counts only: no repository names, so private work stays private."""
     token = os.environ.get("PROFILE_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if token:
-        query = '{user(login:"%s"){contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount}}}}}}' % USER
+        query = '{user(login:"%s"){contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{date contributionCount contributionLevel}}}}}}' % USER
         request = urllib.request.Request(
             "https://api.github.com/graphql",
             data=json.dumps({"query": query}).encode(),
@@ -843,8 +858,13 @@ def fetch_contributions():
         try:
             with urllib.request.urlopen(request, timeout=20) as response:
                 calendar = json.load(response)["data"]["user"]["contributionsCollection"]["contributionCalendar"]
-            days = [[d["date"], d["contributionCount"]] for w in calendar["weeks"] for d in w["contributionDays"]]
-            return {"total": calendar["totalContributions"], "days": days}
+            flat = [d for w in calendar["weeks"] for d in w["contributionDays"]]
+            return {
+                "total": calendar["totalContributions"],
+                "days": [[d["date"], d["contributionCount"]] for d in flat],
+                # One digit per day, kept apart from "days" so the resume site reads the file as before.
+                "levels": "".join(str(GITHUB_LEVELS[d["contributionLevel"]]) for d in flat),
+            }
         except (OSError, ValueError, KeyError, TypeError) as error:
             print(f"Contributions unavailable ({error}), using {CONTRIB.relative_to(ROOT)}")
     return json.loads(CONTRIB.read_text())
@@ -856,6 +876,7 @@ def main():
     LIVE.write_text(json.dumps(live, ensure_ascii=False, indent=2) + "\n")
     contrib = fetch_contributions()
     CONTRIB.write_text(json.dumps(contrib, separators=(",", ":")) + "\n")
+    SNAKE.write_text(json.dumps({"snake": C["accent"], "dots": LEVEL_FILLS}) + "\n")
     outputs = {}
     for lang in LANGS:
         outputs[f"hero.{lang}.svg"] = hero(lang, live)

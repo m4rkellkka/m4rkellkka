@@ -13,10 +13,13 @@
 
 <img src="assets/profile/graph.ru.svg" width="100%" alt="Граф контрибуций за последний год с отмеченным самым плотным днём" />
 
+<!-- 91.8% puts the snake's 53 weeks right under the graph's columns (graph grid 1056/1200, snake grid 844/880) -->
+<p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/m4rkellkka/m4rkellkka/output/snake-dark.svg" />
-  <img src="https://raw.githubusercontent.com/m4rkellkka/m4rkellkka/output/snake.svg" width="100%" alt="Змейка ест мой граф контрибуций" />
+  <img src="https://raw.githubusercontent.com/m4rkellkka/m4rkellkka/output/snake.svg" width="91.8%" alt="Змейка ест мой граф контрибуций" />
 </picture>
+</p>
 
 <img src="assets/profile/footer.ru.svg" width="100%" alt="Есть процесс, который съедает время людей? Напишите мне. Next.js, React, TypeScript, Postgres / Supabase, Node.js, LLM APIs, Python." />
 
