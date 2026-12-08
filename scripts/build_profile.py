@@ -697,8 +697,10 @@ def snake(lang, contrib):
     # Eat level by level, palest first, so the snake sweeps the year several times. Within a level it goes to the
     # nearest day, steering around days it may not eat yet and around its own body: it never runs into itself.
     # The busiest day is kept for the very last bite.
-    span, grows = 4, 3  # body length in cells at the start, and how many it gains by the last bite
+    # It grows with what it eats: every contribution adds the same bit of length, so busy days add more.
+    span, grows = 4, 8  # body length in cells at the start, and how many it gains by the last bite
     food = {(c // 7, c % 7): i for i, c in enumerate(cells) if levels[i]}
+    meal = sum(days[i][1] for i in food.values()) or 1
     busiest = max(food, key=lambda p: (days[food[p]][1], food[p])) if food else None
     pos = (-5, 3)  # just off the card's left edge
     trail, eaten, left = [pos], [], set(food)
@@ -709,7 +711,7 @@ def snake(lang, contrib):
     def route(start, may_eat, avoid_body=True):
         """Shortest walk from start to the nearest day in may_eat, crossing no other uneaten day.
         A cell under the body is free again once the tail has crawled off it."""
-        now = span + grows * len(eaten) / max(len(food), 1)
+        now = span + grows * sum(days[i][1] for _, i in eaten) / meal
         body = trail[-math.ceil(now) - 2 :]  # one cell of margin for what it gains on the way
         free_after = {cell: m + 1 for m, cell in enumerate(body)} if avoid_body else {}
         prev, steps, queue = {start: None}, {start: 0}, [start]
@@ -770,14 +772,14 @@ def snake(lang, contrib):
     path = "M" + "L".join(f"{num(pts[k][0])} {num(pts[k][1])}" for k in [0, *turns, n])
 
     # Body: dashes sliding along the path, shorter and lighter ones riding at the front, so it brightens from
-    # the tail to the tip. No head, no face. It grows a little with every day eaten.
+    # the tail to the tip. No head, no face. It grows with every contribution it eats.
     base = span * step
     gap = n * step + 2000
     ease = 0.3
 
     def length(sec):
-        done = sum(min(max((sec - at(k)) / ease, 0), 1) for k, _ in eaten)
-        return base + grows * step * done / max(len(eaten), 1)
+        done = sum(days[i][1] * min(max((sec - at(k)) / ease, 0), 1) for k, i in eaten)
+        return base + grows * step * done / meal
 
     def travelled(sec):
         return step * min(max((sec - lead) / dt, 0), n)
