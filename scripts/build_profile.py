@@ -848,30 +848,41 @@ def snake(lang, contrib):
         zzz += el("text", "z", x=num(hx + dx), y=num(hy + dy), class_=f"{SERIF_IT.family} a", font_size=fs, fill=C["soft"], style=f"animation-name:z{j}")
     svg.add(el("g", el("g", body, class_="a", style="animation-name:rest") + zzz, class_="a mv", style="animation-name:gone"))
 
-    # Every day eaten pops its count out of its cell and floats up for about a second, bigger for busier days.
-    # They all rise at the same speed, so they trail the snake without piling up. The last bite, the busiest day,
-    # the one the graph points at, pops the biggest, and the counts just before it clear out fast to leave it alone.
-    # A few shared animations, each started at its bite by a delay: their period is the loop's, so they stay in step.
-    lives = {"pop": (1.1, 20), "popq": (0.4, 8), "popl": (1.8, 26)}
-    for name, (life, rise) in lives.items():
-        css.append(frames(name, [
-            (0, "opacity:0;transform:translateY(0)"),
-            (0.06, "opacity:1;transform:translateY(-2px)"),
-            (life * 0.6, f"opacity:1;transform:translateY(-{rise * 0.6:g}px)"),
-            (life, f"opacity:0;transform:translateY(-{rise}px)"),
-            (T, f"opacity:0;transform:translateY(-{rise}px)"),
-        ]))
-    css.append(f".n{{fill:{C['ink']};stroke:{C['bg']};stroke-width:3px;paint-order:stroke;text-anchor:middle}}")
-    finale_k = eaten[-1][0] if eaten else 0
-    fx, fy = pts[finale_k]
-    for j, (k, i) in enumerate(eaten):
+    # The last bite, the busiest day, the one the graph points at, pops its count out of its cell.
+    if eaten:
+        k, i = eaten[-1]
         cx, cy = pts[k]
-        if k == finale_k:
-            name, size_px = "popl", 26
-        else:
-            near = at(finale_k) - at(k) < lives["pop"][0] and abs(cx - fx) + abs(cy - fy) < 90
-            name, size_px = ("popq" if near else "pop"), 14 + levels[i]
-        svg.text(num(cx), num(cy - 10), f"+{days[i][1]}", SERIF_IT, size_px, class_="a mv n", style=f"animation-name:{name};animation-delay:{at(k):.2f}s")
+        css.append(frames("pop", [
+            (0, "opacity:0;transform:translateY(0)"),
+            (at(k), "opacity:0;transform:translateY(0)"),
+            (at(k) + 0.06, "opacity:1;transform:translateY(-2px)"),
+            (at(k) + 1.1, "opacity:1;transform:translateY(-16px)"),
+            (at(k) + 1.8, "opacity:0;transform:translateY(-26px)"),
+            (T, "opacity:0;transform:translateY(-26px)"),
+        ]))
+        css.append(f".n{{fill:{C['ink']};stroke:{C['bg']};stroke-width:3px;paint-order:stroke}}")
+        svg.text(num(cx), num(cy - 10), f"+{days[i][1]}", SERIF_IT, 26, text_anchor="middle", class_="a mv n", style="animation-name:pop")
+
+    # On the right of the caption line, a running count: it starts at 0, and each bite shows the count so far
+    # with "+N" next to it, until the next bite adds it in. A count stays up for a whole number of steps, so there
+    # is one shared animation per length, started at its bite by a delay.
+    gw_right = x0 + weeks * step - (step - size)
+    if eaten:
+        first = at(eaten[0][0])
+        css.append(frames("t0", [(0, "opacity:1"), (first, "opacity:1"), (first + 0.01, "opacity:0"), (T, "opacity:0")]))
+        svg.text(gw_right, y0 + 196, "0", SERIF, 19, C["ink"], text_anchor="end", class_="a mv", style="animation-name:t0")
+    shown, so_far = set(), 0
+    for j, (k, i) in enumerate(eaten):
+        stay = eaten[j + 1][0] - k if j + 1 < len(eaten) else "end"
+        name = f"t{stay}"
+        if name not in shown:
+            shown.add(name)
+            up = (end + 0.4 - at(k)) if stay == "end" else stay * dt
+            # Hidden at 0%: until its delay runs out, a count shows that first frame.
+            css.append(frames(name, [(0, "opacity:0"), (0.01, "opacity:1"), (up, "opacity:1"), (up + 0.01, "opacity:0"), (T, "opacity:0")]))
+        line = [(grouped(so_far, lang), C["ink"], SERIF), (f" +{days[i][1]}", C["accent"], SERIF_IT)]
+        svg.text(gw_right, y0 + 196, line, SERIF, 19, text_anchor="end", class_="a mv", style=f"animation-name:{name};animation-delay:{at(k):.3f}s")
+        so_far += days[i][1]
 
     # Under the grid: what is happening while it eats, the tally once it is done.
     svg.text(x0, y0 + 196, t["snake_eating"], SERIF_IT, 19, C["soft"], class_="a", style="animation-name:say")
