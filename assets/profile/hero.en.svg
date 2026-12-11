@@ -16,7 +16,7 @@
 <text x="1018" y="378" class="pf-serif-it" font-size="17" fill="#5a534b" text-anchor="middle" transform="rotate(3 1018.0 226.0)">Istanbul, 2026</text>
 <path d="M64 434H1136" stroke="rgba(255,255,255,0.09)"/>
 <text x="64" y="476" class="pf-body" font-size="15" fill="#989189">Open to full-stack and AI roles</text>
-<circle cx="842.89" cy="471" r="4" fill="#e67248" class="ping"/>
-<circle cx="842.89" cy="471" r="4" fill="#e67248"/>
-<text x="1136" y="476" class="pf-body" font-size="15" text-anchor="end"><tspan fill="#989189">last push → </tspan><tspan fill="#efebe4">a private project</tspan><tspan fill="#989189"> · 10.12.2026</tspan></text>
+<circle cx="846.19" cy="471" r="4" fill="#e67248" class="ping"/>
+<circle cx="846.19" cy="471" r="4" fill="#e67248"/>
+<text x="1136" y="476" class="pf-body" font-size="15" text-anchor="end"><tspan fill="#989189">last push → </tspan><tspan fill="#efebe4">a private project</tspan><tspan fill="#989189"> · 11.12.2026</tspan></text>
 </svg>
